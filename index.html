@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Guide passerelle LoRaWAN (RHF0M301) — Raspberry Pi</title>
+  <meta name="description" content="Installation pas à pas d’une passerelle LoRaWAN RHF0M301 sur Raspberry Pi (SPI, packet forwarder, service systemd, etc.)." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container">
+      <div class="site-brand">
+        <img src="lorawanicone.png" alt="Logo LoRaWAN" class="logo" onerror="this.style.display='none'" />
+        <div>
+          <h1>Guide passerelle LoRaWAN (RHF0M301) sur Raspberry Pi</h1>
+        
+        </div>
+      </div>
+      <button id="theme-toggle" class="theme-toggle" aria-label="Basculer thème" title="Basculer thème">
+        <!-- Lune (pour thème sombre) -->
+        <svg class="theme-icon moon" width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M20 12.5A8.5 8.5 0 0 1 9.5 2 8.5 8.5 0 1 0 20 12.5z" stroke="currentColor" stroke-width="1.6" fill="none"/>
+        </svg>
+        <!-- Soleil (pour thème clair) -->
+        <svg class="theme-icon sun" width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.6" fill="none"/>
+          <path d="M12 2v3M12 19v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M2 12h3M19 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12" stroke="currentColor" stroke-width="1.6"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="container layout">
+    <aside class="sidebar" aria-label="Navigation latérale">
+      <nav>
+        <div class="sidebar-title">Sommaire</div>
+        <ol>
+          <li><a class="side-link" href="#intro">Introduction &amp; Objectif</a></li>
+          <li><a class="side-link" href="#prerequis">Prérequis</a></li>
+          <li><a class="side-link" href="#structure">Structure du guide</a></li>
+          <li><a class="side-link" href="#materiel">Présentation du module RHF0M301</a></li>
+          <li><a class="side-link" href="#etape1">Étape 1 — Configuration initiale du Raspberry Pi</a></li>
+          <li><a class="side-link" href="#etape2">Étape 2 — Téléchargement du Packet Forwarder</a></li>
+          <li><a class="side-link" href="#etape3">Étape 3 — Préparation des fichiers</a></li>
+          <li><a class="side-link" href="#etape4">Étape 4 — Correction du conflit matériel (Important)</a></li>
+          <li><a class="side-link" href="#etape5">Étape 5 — Configuration de la Gateway</a></li>
+          <li><a class="side-link" href="#etape6">Étape 6 — Test manuel</a></li>
+          <li><a class="side-link" href="#etape7">Étape 7 — Service systemd (démarrage automatique)</a></li>
+        </ol>
+      </nav>
+    </aside>
+
+    <main class="content">
+    <section id="intro">
+      <h2><span class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2l3 7h7l-5.5 4 2 7-6.5-4.5L5.5 20l2-7L2 9h7l3-7z" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></span>Introduction &amp; Objectif</h2>
+      <div class="section-card">
+        <p>Bienvenue dans ce guide d’installation. Vous apprendrez, étape par étape, à mettre en place et à configurer une passerelle LoRaWAN complète à l’aide d’un micro-ordinateur <strong>Raspberry Pi</strong> et du module concentrateur <strong>RHF0M301</strong>. Une passerelle LoRaWAN fait le lien entre les objets connectés (capteurs, actionneurs) qui communiquent en radio longue portée à faible consommation (<strong>LoRa</strong>) et Internet : elle <strong>reçoit</strong> les messages des objets (<strong>uplink</strong>), peut <strong>relayer</strong> des commandes vers eux (<strong>downlink</strong>) et transmet ces échanges de manière fiable vers un <strong>serveur réseau LoRaWAN</strong> (p. ex. <strong>ChirpStack</strong>) pour traitement. À l’issue de ce guide, vous disposerez d’une passerelle opérationnelle — capable de recevoir et d’acheminer les paquets LoRaWAN — <strong>configurée pour démarrer automatiquement</strong> au lancement du Raspberry Pi.
+
+        
+        </p>
+        <p>
+          À la fin, vous aurez une passerelle fonctionnelle <em>qui peut démarrer automatiquement</em> au boot du Raspberry Pi.
+        </p>
+        <div class="note">Astuce : gardez ce guide ouvert sur un second écran ou un smartphone pendant l’installation.</div>
+      </div>
+    </section>
+
+    <section id="prerequis">
+      <h2><span class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2a5 5 0 110 10 5 5 0 010-10zm-8 18a8 8 0 0116 0H4z" stroke="currentColor" stroke-width="1.5"/></svg></span>Prérequis</h2>
+      <div class="section-card">
+        <h3>Matériel nécessaire</h3>
+        <ul>
+          <li>Raspberry Pi (3B/3B+/4 recommandé) + alimentation adaptée</li>
+          <li>Carte microSD (≥ 16 Go) avec Raspberry Pi OS installé</li>
+          <li>Module concentrateur LoRaWAN <strong>RHF0M301</strong></li>
+        </ul>
+        <h3>Logiciels &amp; connaissances</h3>
+        <ul>
+          <li>Un PC pour se connecter en SSH au Raspberry Pi</li>
+          <li>Connexion Internet (Wi‑Fi ou Ethernet)</li>
+          <li>Quelques bases Linux (ligne de commande) sont un plus</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="structure">
+      <h2><span class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 3h18v4H3V3zm0 7h18v4H3v-4zm0 7h18v4H3v-4z" stroke="currentColor" stroke-width="1.5"/></svg></span>Structure du guide</h2>
+      <div class="section-card">
+        <ol>
+          <li>Configuration initiale du Raspberry Pi (SPI, mises à jour)</li>
+          <li>Téléchargement du Packet Forwarder</li>
+          <li>Préparation des fichiers (permissions)</li>
+          <li>Correction du conflit matériel (GPIO/CE1)</li>
+          <li>Configuration de la Gateway (ID &amp; serveur)</li>
+          <li>Test manuel</li>
+          <li>Service systemd (démarrage automatique)</li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="materiel">
+      <h2><span class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 3l8 4v6c0 5-8 8-8 8s-8-3-8-8V7l8-4z" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></span>Présentation du module RHF0M301</h2>
+      <div class="section-card">
+        
+        <p>
+          Le <strong>RHF0M301</strong> est un concentrateur LoRaWAN de qualité industrielle (design Semtech v1.0). Il fonctionne en <em>half‑duplex</em>
+          via un commutateur RF : émission ou réception (pas les deux simultanément).
+        </p>
+        <ul>
+          <li><strong>Alimentation</strong> : +5 V</li>
+          <li><strong>Interface SPI</strong> : résistance série interne 22 Ω</li>
+          <li><strong>GPIO</strong> : résistances internes ≈ 910 Ω</li>
+          <li><strong>PPS (GPS)</strong> : connecter directement (pas de composants additionnels)</li>
+          <li><strong>Reset</strong> : pull‑down interne 10 kΩ (le fabricant recommande un filtre RC pour plus de stabilité)</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="etape1">
+      <h2><span class="step-badge">1</span><span class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.5"/></svg></span>Étape 1 — Configuration initiale du Raspberry Pi</h2>
+      <div class="section-card">
+        <h3>1.1 Activer l’interface SPI</h3>
+        <div class="cmd">
+          <button class="copy">Copier</button>
+          <pre><code>sudo raspi-config</code></pre>
+        </div>
+        <p>Dans <em>raspi-config</em> : <strong>Interface Options → SPI → Yes</strong>, puis <em>Finish</em>.</p>
+
+        <h3>1.2 Mettre à jour le système &amp; installer Git</h3>
+        <div class="cmd">
+          <button class="copy">Copier</button>
+          <pre><code>sudo apt update
+sudo apt full-upgrade -y
+sudo apt install -y git</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="etape2">
+      <h2><span class="step-badge">2</span><span class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 4h16v16H4z" stroke="currentColor" stroke-width="1.5"/><path d="M8 8h8v8H8z" stroke="currentColor" stroke-width="1.5"/></svg></span>Étape 2 — Téléchargement du Packet Forwarder</h2>
+      <div class="section-card">
+        <p>Placez‑vous dans le <em>home</em> et clonez le dépôt :</p>
+        <div class="cmd">
+          <button class="copy">Copier</button>
+          <pre><code>cd ~
+git clone https://github.com/Muhamed-hajjem/rpi-packet-forwarder.git</code></pre>
+        </div>
+        <p>Un dossier <code>rpi-packet-forwarder</code> sera créé avec les binaires &amp; configurations.</p>
+      </div>
+    </section>
+
+    <section id="etape3">
+      <h2><span class="step-badge">3</span><span class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.5"/></svg></span>Étape 3 — Préparation des fichiers</h2>
+      <div class="section-card">
+        <p>Donnez les permissions d’exécution aux fichiers nécessaires.</p>
+        <div class="cmd">
+          <button class="copy">Copier</button>
+          <pre><code>cd ~/rpi-packet-forwarder/lora_pkt_fwd/
+sudo chmod +x lora_pkt_fwd reset_gw.sh update_gwid.sh</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="etape4">
+      <h2><span class="step-badge">4</span><span class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 19l12-14M18 19L6 5" stroke="currentColor" stroke-width="1.5"/></svg></span>Étape 4 — Correction du conflit matériel (Très important)</h2>
+      <div class="section-card">
+        <p>
+          Le RHF0M301 utilise la broche <strong>GPIO 7</strong> pour <em>Reset</em>, qui est aussi la ligne
+          <em>CE1</em> du SPI sur le Raspberry Pi. Il faut libérer CE1 pour éviter le conflit.
+        </p>
+        <div class="cmd">
+          <button class="copy">Copier</button>
+          <pre><code>cd /boot
+sudo nano config.txt</code></pre>
+        </div>
+        <p>
+          Ajoutez/modifiez la configuration afin que le SPI n'utilise qu’un seul <em>chip select</em> (CE0)
+          et libère <strong>GPIO 7</strong> (CE1) pour la fonction Reset du module.
+          <br /><em>(Suivez la consigne de votre matériel/RHF0M301 ; la ligne exacte dépend de l’image Raspberry Pi OS et des overlays disponibles.)</em>
+        </p>
+        <div class="cmd">
+          <button class="copy">Copier</button>
+          <pre><code>sudo reboot</code></pre>
+        </div>
+      </div>
+      <img src="corrErr.png" alt="GPIO7" class="img-responsive" />
+    </section>
+
+    <section id="etape5">
+      <h2><span class="step-badge">5</span><span class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 6h16v12H4z" stroke="currentColor" stroke-width="1.5"/><path d="M7 9h10M7 13h10" stroke="currentColor" stroke-width="1.5"/></svg></span>Étape 5 — Configuration de la Gateway</h2>
+      <div class="section-card">
+        <h3>5.1 Définir l’ID (Gateway EUI)</h3>
+        <div class="cmd">
+          <button class="copy">Copier</button>
+          <pre><code>cd ~/rpi-packet-forwarder/lora_pkt_fwd/
+sudo ./update_gwid.sh local_conf.json</code></pre>
+        </div>
+
+        <h3>5.2 Adresse &amp; ports du serveur LoRaWAN</h3>
+        <p>Ouvrez la configuration et vérifiez la section <code>gateway_conf</code> :</p>
+        <ul>
+          <li><code>server_address</code> : IP ou FQDN du serveur LoRaWAN</li>
+          <li><code>serv_port_up</code> : port UDP uplink (par défaut <code>1700</code>)</li>
+          <li><code>serv_port_down</code> : port UDP downlink (par défaut <code>1700</code>)</li>
+        </ul>
+      </div>
+      <img src="globalConf.png" alt="globalConf.json" class="img-responsive">
+    </section>
+
+    <section id="etape6">
+      <h2><span class="step-badge">6</span><span class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="1.5"/></svg></span>Étape 6 — Test manuel</h2>
+      <div class="section-card">
+        <p>Lancez le packet forwarder pour vérifier que tout fonctionne :</p>
+        <div class="cmd">
+          <button class="copy">Copier</button>
+          <pre><code>cd ~/rpi-packet-forwarder/lora_pkt_fwd/
+sudo ./lora_pkt_fwd</code></pre>
+        </div>
+        <p>
+          Attendez des journaux du type <code>PULL_ACK received</code> et des blocs de statistiques : cela indique
+          que la gateway communique bien avec le serveur. Arrêtez avec <kbd>Ctrl</kbd>+<kbd>C</kbd>.
+        </p>
+      </div>
+      <img src="runTest.png" alt="runTest.png" class="img-responsive">
+    </section>
+
+    <section id="etape7">
+      <h2><span class="step-badge">7</span><span class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 7h16v10H4z" stroke="currentColor" stroke-width="1.5"/><path d="M8 17v2m8-2v2" stroke="currentColor" stroke-width="1.5"/></svg></span>Étape 7 — Service systemd (démarrage automatique)</h2>
+      <div class="section-card">
+        <p>Créez le service <code>systemd</code> pour démarrer la gateway au boot.</p>
+        <div class="cmd">
+          <button class="copy">Copier</button>
+          <pre><code>sudo nano /etc/systemd/system/lora-gateway.service</code></pre>
+        </div>
+        <div class="codeblock">
+          <button class="copy">Copier</button>
+          <pre><code>[Unit]
+Description=LoRa Packet Forwarder Service
+After=network.target
+
+[Service]
+User=root
+WorkingDirectory=/home/&lt;nom_utilisateur&gt;/rpi-packet-forwarder/lora_pkt_fwd
+ExecStartPre=/home/&lt;nom_utilisateur&gt;/rpi-packet-forwarder/lora_pkt_fwd/reset_gw.sh
+ExecStart=/home/&lt;nom_utilisateur&gt;/rpi-packet-forwarder/lora_pkt_fwd/lora_pkt_fwd
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target</code></pre>
+        </div>
+
+        <p>Activez et démarrez :</p>
+        <div class="cmd">
+          <button class="copy">Copier</button>
+          <pre><code>sudo systemctl daemon-reload
+sudo systemctl enable lora-gateway.service
+sudo systemctl start lora-gateway.service
+sudo systemctl status lora-gateway.service</code></pre>
+        </div>
+        <p>Vous devriez voir <strong>Active: active (running)</strong> en vert.</p>
+      </div>
+      <img src="testrunning.png" alt="runTest.png" class="img-responsive">
+    </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>© 2025 — Guide pédagogique LoRaWAN (RHF0M301) • Licence CC BY‑SA 4.0</p>
+      <p>Mainteneur : équipe IoT SUP’COM</p>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
